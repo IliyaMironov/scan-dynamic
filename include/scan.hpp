@@ -20,7 +20,7 @@ std::expected<details::scan_result<Ts...>, details::scan_error> scan(std::string
         return std::unexpected(details::scan_error{"Number of parsed parts mismatch"});
     }
 
-    auto out = stdx::details::parse_format<0, Ts...>(input_parts, format_parts);
+    auto out = stdx::details::parse_format<Ts...>(input_parts, format_parts);
     if(!out) {
         return std::unexpected(out.error());
     }

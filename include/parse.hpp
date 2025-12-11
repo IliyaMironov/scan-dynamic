@@ -12,6 +12,15 @@ namespace stdx::details {
 
 // Функция для парсинга значения с учетом спецификатора формата
 template <typename T>
+concept ParseСoncepts =
+    std::same_as<std::remove_cvref_t<T>, int8_t>   || std::same_as<std::remove_cvref_t<T>, int16_t>   ||
+    std::same_as<std::remove_cvref_t<T>, int32_t>  || std::same_as<std::remove_cvref_t<T>, int64_t>   ||
+    std::same_as<std::remove_cvref_t<T>, uint8_t>  || std::same_as<std::remove_cvref_t<T>, uint16_t>  ||
+    std::same_as<std::remove_cvref_t<T>, uint32_t> || std::same_as<std::remove_cvref_t<T>, uint64_t>  ||
+    std::same_as<std::remove_cvref_t<T>, float>    || std::same_as<std::remove_cvref_t<T>, double>    ||
+    std::same_as<std::remove_cvref_t<T>, std::string> || std::same_as<std::remove_cvref_t<T>, std::string_view>;
+
+template <ParseСoncepts T>
 std::expected<T, scan_error>
 parse_value_with_format(std::string_view input, std::string_view fmt) {
     /*
@@ -44,26 +53,28 @@ parse_value_with_format(std::string_view input, std::string_view fmt) {
     return std::unexpected(scan_error{"Unsupported format specifier or type"});
 }
 
-template <size_t I>
-std::expected<std::tuple<>, details::scan_error>
-parse_format(const std::vector<std::string_view>& inputs,
-          const std::vector<std::string_view>& formats) {
-    return std::tuple<>{};
+
+template <typename... Ts, size_t... I>
+std::expected<std::tuple<Ts...>, scan_error>
+parse_format_impl(const std::vector<std::string_view>& inputs, const std::vector<std::string_view>& formats, std::index_sequence<I...>) {
+    std::tuple<std::expected<std::remove_cvref_t<Ts>, scan_error>...> tmps{
+        parse_value_with_format<std::remove_cvref_t<Ts>>(inputs[I], formats[I])...
+    };
+    if ((... && std::get<I>(tmps).has_value())) {
+        return std::make_tuple(*std::get<I>(tmps)...);
+    } else {
+        scan_error err;
+        ((void)((!std::get<I>(tmps).has_value() && (err = std::get<I>(tmps).error(), true))), ...);
+        return std::unexpected(err);
+    }
 }
 
-template <size_t I, typename T, typename... Ts>
-std::expected<std::tuple<T, Ts...>, details::scan_error>
-parse_format(const std::vector<std::string_view>& inputs,
-          const std::vector<std::string_view>& formats) {
-    auto first = parse_value_with_format<T>(inputs[I], formats[I]);
-    if (!first) {
-        return std::unexpected(first.error());
-    }
-    auto tail = parse_format<I + 1, Ts...>(inputs, formats);
-    if (!tail) {
-        return std::unexpected(tail.error());
-    }
-    return std::tuple_cat(std::make_tuple(*first), *tail);
+template <typename... Ts>
+std::expected<std::tuple<Ts...>, scan_error>
+parse_format(const std::vector<std::string_view>& inputs, const std::vector<std::string_view>& formats) {
+    if (inputs.size() != sizeof...(Ts) || formats.size() != sizeof...(Ts))
+        return std::unexpected(scan_error{"wrong args count"});
+    return parse_format_impl<Ts...>(inputs, formats, std::index_sequence_for<Ts...>{});
 }
 
 
